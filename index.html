@@ -1,0 +1,1272 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>くまの将棋 vs COM（1ページ / 3段階AI）</title>
+  <style>
+    :root{
+      --bg:#0f1115;
+      --panel:#151923;
+      --line:#2b3242;
+      --text:#e9eef7;
+      --muted:#9aa6bd;
+      --accent:#7dd3fc;
+      --warn:#fbbf24;
+      --danger:#fb7185;
+
+      --sq:#f1d8a4;
+      --sq2:#e9cd92;
+      --ink:#1b1f2a;
+      --hl: rgba(125, 211, 252, .35);
+      --sel: rgba(251, 191, 36, .35);
+      --cap: rgba(251, 113, 133, .22);
+      --prom: rgba(74, 222, 128, .22);
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif;
+      background: radial-gradient(1200px 800px at 20% 0%, #1a2240 0%, var(--bg) 55%, #0b0d12 100%);
+      color:var(--text);
+      min-height:100svh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:16px;
+    }
+    .app{
+      width:min(1200px, 100%);
+      display:grid;
+      grid-template-columns: 1fr 380px;
+      gap:16px;
+      align-items:start;
+    }
+    @media (max-width: 1020px){
+      .app{grid-template-columns: 1fr;}
+    }
+    .card{
+      background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02));
+      border:1px solid rgba(255,255,255,.10);
+      border-radius:16px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.35);
+      overflow:hidden;
+    }
+    header.card-h{
+      padding:14px 16px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      border-bottom:1px solid rgba(255,255,255,.10);
+      background: rgba(0,0,0,.18);
+      backdrop-filter: blur(10px);
+      gap:10px;
+    }
+    header.card-h .title{
+      font-weight:900;
+      letter-spacing:.02em;
+      display:flex;
+      align-items:baseline;
+      gap:10px;
+      flex-wrap:wrap;
+    }
+    header.card-h .title small{
+      font-weight:700;
+      color:var(--muted);
+    }
+    .btns{display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;}
+    button, select{
+      appearance:none;
+      border:1px solid rgba(255,255,255,.12);
+      color:var(--text);
+      background: rgba(255,255,255,.06);
+      border-radius:12px;
+      padding:10px 12px;
+      cursor:pointer;
+      font-weight:800;
+      transition:.15s transform, .15s background, .15s border;
+      user-select:none;
+    }
+    select{cursor:pointer}
+    button:hover, select:hover{ background: rgba(255,255,255,.10); border-color: rgba(255,255,255,.18); }
+    button:active{ transform: translateY(1px); }
+    button.primary{ border-color: rgba(125,211,252,.4); background: rgba(125,211,252,.12); }
+    button.danger{ border-color: rgba(251,113,133,.45); background: rgba(251,113,133,.12); }
+    button:disabled{ opacity:.55; cursor:not-allowed; }
+
+    .board-wrap{
+      padding:16px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      background: linear-gradient(180deg, rgba(0,0,0,.10), rgba(0,0,0,.25));
+    }
+    .board{
+      width:min(82vmin, 680px);
+      aspect-ratio: 1 / 1;
+      display:grid;
+      grid-template-columns: repeat(9, 1fr);
+      border-radius:14px;
+      overflow:hidden;
+      border:1px solid rgba(0,0,0,.35);
+      box-shadow: 0 18px 50px rgba(0,0,0,.45);
+      background: linear-gradient(180deg, #f6e1b4, #e7c98b);
+    }
+    .sq{
+      position:relative;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-weight:900;
+      color:var(--ink);
+      background: var(--sq);
+      border:1px solid rgba(0,0,0,.15);
+      user-select:none;
+      cursor:pointer;
+      touch-action: manipulation;
+    }
+    .sq:nth-child(odd){ background: var(--sq2); }
+    .sq.hl::after, .sq.sel::after, .sq.cap::after, .sq.prom::after{
+      content:""; position:absolute; inset:0; pointer-events:none;
+    }
+    .sq.hl::after{ background: var(--hl); }
+    .sq.sel::after{ background: var(--sel); }
+    .sq.cap::after{ background: var(--cap); }
+    .sq.prom::after{ background: var(--prom); }
+
+    .piece{
+      width:92%; height:92%;
+      border-radius:12px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-size: clamp(14px, 2.6vmin, 22px);
+      letter-spacing:.04em;
+      background: rgba(255,255,255,.55);
+      border:1px solid rgba(0,0,0,.18);
+      box-shadow: inset 0 -6px 10px rgba(0,0,0,.08), 0 6px 12px rgba(0,0,0,.10);
+      position:relative;
+    }
+    .piece.gote{ transform: rotate(180deg); }
+    .piece .pmark{
+      position:absolute;
+      top:6px; left:8px;
+      font-size: 11px;
+      font-weight:900;
+      color: rgba(16,185,129,.95);
+      background: rgba(255,255,255,.75);
+      border: 1px solid rgba(16,185,129,.25);
+      border-radius:10px;
+      padding:1px 6px;
+    }
+
+    .sidebar{ padding:16px; display:flex; flex-direction:column; gap:12px; }
+    .panel{
+      background: rgba(0,0,0,.14);
+      border:1px solid rgba(255,255,255,.10);
+      border-radius:14px;
+      padding:14px;
+    }
+    .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center;}
+    .pill{
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      padding:8px 10px;
+      border-radius:999px;
+      border:1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.05);
+      font-weight:900;
+    }
+    .dot{ width:10px; height:10px; border-radius:50%; background: var(--accent); box-shadow: 0 0 0 4px rgba(125,211,252,.12); }
+    .dot.gote{ background: #a78bfa; box-shadow: 0 0 0 4px rgba(167,139,250,.12);}
+    .dot.warn{ background: var(--warn); box-shadow: 0 0 0 4px rgba(251,191,36,.12);}
+    .dot.danger{ background: var(--danger); box-shadow: 0 0 0 4px rgba(251,113,133,.12);}
+    .hint{ color:var(--muted); line-height:1.6; font-weight:700; font-size: 14px; margin:10px 0 0 0; }
+
+    .hand{ display:grid; grid-template-columns: 1fr 1fr; gap:10px; }
+    .hand .handbox{
+      background: rgba(255,255,255,.04);
+      border:1px solid rgba(255,255,255,.10);
+      border-radius:14px;
+      padding:12px;
+    }
+    .hand .handbox h3{ margin:0 0 8px 0; font-size:14px; letter-spacing:.02em; color: rgba(233,238,247,.92); }
+    .chips{ display:flex; flex-wrap:wrap; gap:8px; }
+    .chip{
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+      padding:8px 10px;
+      border-radius:999px;
+      border:1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.06);
+      cursor:pointer;
+      user-select:none;
+      font-weight:900;
+    }
+    .chip:hover{ background: rgba(255,255,255,.10); }
+    .chip.sel{ border-color: rgba(251,191,36,.55); background: rgba(251,191,36,.14); }
+    .chip .cnt{
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      min-width:20px;
+      padding:2px 7px;
+      border-radius:999px;
+      background: rgba(255,255,255,.16);
+      border:1px solid rgba(255,255,255,.12);
+      font-size: 12px;
+      font-weight:900;
+    }
+
+    .kif{ max-height: 240px; overflow:auto; padding-right:6px; font-variant-numeric: tabular-nums; }
+    .kif ol{ margin:8px 0 0 18px; padding:0; }
+    .kif li{ margin:6px 0; color: rgba(233, 238, 247, .92); line-height:1.5; font-weight:800; }
+    .kif li small{ color:var(--muted); font-weight:700; }
+
+    .toast{
+      position:fixed;
+      left:50%;
+      bottom:18px;
+      transform: translateX(-50%);
+      background: rgba(10,12,18,.82);
+      border: 1px solid rgba(255,255,255,.14);
+      padding:10px 12px;
+      border-radius: 14px;
+      box-shadow: 0 12px 30px rgba(0,0,0,.35);
+      backdrop-filter: blur(10px);
+      display:flex;
+      align-items:center;
+      gap:10px;
+      opacity:0;
+      pointer-events:none;
+      transition: .22s opacity, .22s transform;
+      max-width: min(760px, calc(100% - 24px));
+      color: rgba(233,238,247,.95);
+      font-weight:900;
+    }
+    .toast.show{ opacity:1; transform: translateX(-50%) translateY(-4px); }
+    .toast .t{ color: rgba(154,166,189,.95); font-weight:800; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <section class="card">
+      <header class="card-h">
+        <div class="title">将棋 vs COM <small>（1ページ / 3段階AI）</small></div>
+        <div class="btns">
+          <button id="btnUndo">1手戻す</button>
+          <button id="btnFlip" class="primary">盤を反転</button>
+          <button id="btnReset" class="danger">新規対局</button>
+        </div>
+      </header>
+      <div class="board-wrap">
+        <div id="board" class="board" aria-label="shogi board"></div>
+      </div>
+    </section>
+
+    <aside class="card">
+      <header class="card-h">
+        <div class="title">設定 & 情報</div>
+        <div class="btns">
+          <select id="selLevel" aria-label="difficulty">
+            <option value="easy">やさしい</option>
+            <option value="normal" selected>ふつう</option>
+            <option value="hard">ちょい強</option>
+          </select>
+          <select id="selSide" aria-label="side">
+            <option value="S" selected>あなた：先手（▲）</option>
+            <option value="G">あなた：後手（△）</option>
+          </select>
+        </div>
+      </header>
+
+      <div class="sidebar">
+        <div class="panel">
+          <div class="row" style="justify-content:space-between;">
+            <div class="pill"><span id="turnDot" class="dot"></span><span id="turnText">先手（▲）の手番</span></div>
+            <div class="pill"><span class="dot warn"></span><span id="modeText">待機</span></div>
+          </div>
+          <p class="hint">
+            操作：<b>自分の駒</b>をクリック→移動先をクリック。<br>
+            持ち駒：右の一覧から選択→盤をクリックで「打ち」。<br>
+            成り：成り可能なら確認が出ます（強制成りも対応）。<br>
+            ルール：二歩は禁止。打ち歩詰め等は簡易（未実装）。<br>
+            <b>玉を取ったら勝ち</b>（詰み判定は未実装）。
+          </p>
+        </div>
+
+        <div class="panel">
+          <div class="hand">
+            <div class="handbox">
+              <h3>先手（▲）持ち駒</h3>
+              <div id="handSente" class="chips"></div>
+            </div>
+            <div class="handbox">
+              <h3>後手（△）持ち駒</h3>
+              <div id="handGote" class="chips"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="row" style="justify-content:space-between;">
+            <div class="pill"><span class="dot gote"></span><span>棋譜</span></div>
+            <div class="pill"><span class="dot danger"></span><span id="statusText">対局中</span></div>
+          </div>
+          <div class="kif" id="kif"></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite">
+    <span class="dot" style="width:9px;height:9px;"></span>
+    <span id="toastMsg"></span>
+    <span class="t" id="toastSub"></span>
+  </div>
+
+  <script>
+    // ===========================================
+    // 将棋 vs COM（フルリライト）
+    // - 人間 vs COM（COMのみ）
+    // - AI: やさしい/ふつう/ちょい強（ランダム / 1手読み / 2手読み）
+    // - 持ち駒・打ち・成り・二歩・自殺手防止（王手放置禁止）
+    // - 詰み判定なし、玉取りで終了
+    // ===========================================
+
+    const PIECE = {
+      FU:'歩', KY:'香', KE:'桂', GI:'銀', KI:'金', KA:'角', HI:'飛', OU:'玉',
+      TO:'と', NY:'杏', NK:'圭', NG:'全', UM:'馬', RY:'龍'
+    };
+    const PROMOTES = { FU:'TO', KY:'NY', KE:'NK', GI:'NG', KA:'UM', HI:'RY' };
+    const UNPROMOTES = { TO:'FU', NY:'KY', NK:'KE', NG:'GI', UM:'KA', RY:'HI', KI:'KI', OU:'OU' };
+    const HAND_BASE = ['FU','KY','KE','GI','KI','KA','HI'];
+
+    // ざっくり駒価値（AI評価用）
+    const V = {
+      FU:100, KY:300, KE:300, GI:400, KI:500, KA:800, HI:1000, OU:100000,
+      TO:520, NY:520, NK:520, NG:520, UM:950, RY:1200
+    };
+
+    // 状態
+    let board = []; // 9x9
+    let hands = { S:{}, G:{} };
+    let turn = 'S';
+    let normalView = true;
+
+    let playerSide = 'S';
+    let comSide = 'G';
+    let level = 'normal';
+
+    let selected = null;      // {type:'board',x,y} or {type:'hand',kind,side}
+    let legalTargets = [];    // highlight用
+    let history = [];         // undo
+    let kif = [];
+    let gameOver = false;
+    let comThinking = false;
+
+    // DOM
+    const $board = document.getElementById('board');
+    const $handS = document.getElementById('handSente');
+    const $handG = document.getElementById('handGote');
+    const $kif = document.getElementById('kif');
+    const $turnText = document.getElementById('turnText');
+    const $turnDot = document.getElementById('turnDot');
+    const $modeText = document.getElementById('modeText');
+    const $statusText = document.getElementById('statusText');
+    const $toast = document.getElementById('toast');
+    const $toastMsg = document.getElementById('toastMsg');
+    const $toastSub = document.getElementById('toastSub');
+
+    const btnUndo = document.getElementById('btnUndo');
+    const btnReset = document.getElementById('btnReset');
+    const btnFlip = document.getElementById('btnFlip');
+    const selLevel = document.getElementById('selLevel');
+    const selSide = document.getElementById('selSide');
+
+    function toast(msg, sub=''){
+      $toastMsg.textContent = msg;
+      $toastSub.textContent = sub ? `— ${sub}` : '';
+      $toast.classList.add('show');
+      clearTimeout(toast._t);
+      toast._t = setTimeout(()=> $toast.classList.remove('show'), 1600);
+    }
+
+    // util
+    const other = s => (s==='S'?'G':'S');
+    const inBounds = (x,y)=> x>=0 && x<9 && y>=0 && y<9;
+    const forwardDir = side => (side==='S' ? -1 : 1);
+    const isEnemy = (c,side)=> c && c.side!==side;
+    const isFriend = (c,side)=> c && c.side===side;
+    const baseKind = kind => (UNPROMOTES[kind] || kind);
+    const kindLabel = kind => (PIECE[kind] || kind);
+    const canPromote = kind => ['FU','KY','KE','GI','KA','HI'].includes(kind);
+    const inPromoteZone = (side,y)=> side==='S' ? (y<=2) : (y>=6);
+    function mustPromote(kind, side, toY){
+      if(!canPromote(kind)) return false;
+      if(side==='S'){
+        if(kind==='FU' || kind==='KY') return toY===0;
+        if(kind==='KE') return toY<=1;
+      } else {
+        if(kind==='FU' || kind==='KY') return toY===8;
+        if(kind==='KE') return toY>=7;
+      }
+      return false;
+    }
+    function displayCoord(x,y){
+      const file = 9 - x;      // 9..1
+      const rank = y + 1;      // 1..9
+      return `${file}${rank}`;
+    }
+
+    // 深いコピー（盤/持ち駒）
+    function cloneState(){
+      return {
+        board: board.map(r => r.map(c => c ? {...c} : null)),
+        hands: { S:{...hands.S}, G:{...hands.G} },
+        turn, normalView,
+        playerSide, comSide, level,
+        kif: [...kif],
+        gameOver,
+      };
+    }
+    function restoreState(st){
+      board = st.board.map(r => r.map(c => c ? {...c} : null));
+      hands = { S:{...st.hands.S}, G:{...st.hands.G} };
+      turn = st.turn;
+      normalView = st.normalView;
+      playerSide = st.playerSide;
+      comSide = st.comSide;
+      level = st.level;
+      kif = [...st.kif];
+      gameOver = st.gameOver;
+      comThinking = false;
+      clearSelection();
+      renderAll();
+      maybeComMove();
+    }
+
+    function initHands(){
+      hands.S = {}; hands.G = {};
+      for(const k of HAND_BASE){ hands.S[k]=0; hands.G[k]=0; }
+    }
+    function initBoard(){
+      board = Array.from({length:9}, ()=> Array.from({length:9}, ()=> null));
+
+      // 後手（上側）
+      const top = ['KY','KE','GI','KI','OU','KI','GI','KE','KY'];
+      for(let x=0;x<9;x++) board[0][x] = {side:'G', kind:top[x], promoted:false};
+      board[1][1] = {side:'G', kind:'KA', promoted:false};
+      board[1][7] = {side:'G', kind:'HI', promoted:false};
+      for(let x=0;x<9;x++) board[2][x] = {side:'G', kind:'FU', promoted:false};
+
+      // 先手（下側）
+      const bot = ['KY','KE','GI','KI','OU','KI','GI','KE','KY'];
+      for(let x=0;x<9;x++) board[8][x] = {side:'S', kind:bot[x], promoted:false};
+      board[7][1] = {side:'S', kind:'HI', promoted:false};
+      board[7][7] = {side:'S', kind:'KA', promoted:false};
+      for(let x=0;x<9;x++) board[6][x] = {side:'S', kind:'FU', promoted:false};
+    }
+
+    function resetGame(){
+      history = [];
+      kif = [];
+      gameOver = false;
+      comThinking = false;
+      turn = 'S';
+      initHands();
+      initBoard();
+
+      // 設定反映
+      level = selLevel.value;
+      playerSide = selSide.value;
+      comSide = other(playerSide);
+
+      // 視点：自分側を下に見たい
+      normalView = (playerSide==='S'); // 先手なら通常、後手なら反転表示が見やすい
+      clearSelection();
+      $statusText.textContent = '対局中';
+      renderAll();
+      toast('新規対局を開始', `${playerSide==='S'?'あなた先手':'あなた後手'} / ${levelText(level)}`);
+      maybeComMove();
+    }
+
+    function levelText(l){
+      return l==='easy' ? 'やさしい' : l==='normal' ? 'ふつう' : 'ちょい強';
+    }
+
+    // =========================
+    // 盤の描画
+    // =========================
+    function renderAll(){
+      renderBoard();
+      renderHands();
+      renderTurn();
+      renderKif();
+      btnUndo.disabled = history.length===0 || comThinking;
+    }
+    function renderTurn(){
+      const isS = turn==='S';
+      $turnText.textContent = isS ? '先手（▲）の手番' : '後手（△）の手番';
+      $turnDot.className = 'dot' + (isS ? '' : ' gote');
+      if(gameOver){
+        $modeText.textContent = '終了';
+      } else if(comThinking){
+        $modeText.textContent = 'COM思考中…';
+      } else if(turn!==playerSide){
+        $modeText.textContent = 'COMの手番';
+      } else if(selected){
+        $modeText.textContent = selected.type==='hand' ? '持ち駒選択（打ち）' : '盤上選択';
+      } else {
+        $modeText.textContent = '待機';
+      }
+    }
+    function renderKif(){
+      if(kif.length===0){
+        $kif.innerHTML = '<p class="hint">まだ指し手はありません。</p>';
+        return;
+      }
+      const items = kif.map((s,i)=> `<li>${s} <small>#${i+1}</small></li>`).join('');
+      $kif.innerHTML = `<ol>${items}</ol>`;
+      $kif.scrollTop = $kif.scrollHeight;
+    }
+    function renderHands(){
+      const make = (side)=>{
+        const root = side==='S' ? $handS : $handG;
+        root.innerHTML = '';
+        for(const k of HAND_BASE){
+          const cnt = hands[side][k]||0;
+          if(cnt<=0) continue;
+          const chip = document.createElement('div');
+          const isSel = selected && selected.type==='hand' && selected.side===side && selected.kind===k;
+          chip.className = 'chip' + (isSel ? ' sel' : '');
+          chip.innerHTML = `<span>${kindLabel(k)}</span><span class="cnt">${cnt}</span>`;
+          chip.addEventListener('click', ()=>{
+            if(gameOver || comThinking) return;
+            if(side!==playerSide) { toast('相手の持ち駒は選べません'); return; }
+            if(turn!==playerSide) { toast('今はCOMの手番です'); return; }
+            selectHand(k, side);
+          });
+          root.appendChild(chip);
+        }
+        if(root.childElementCount===0){
+          root.innerHTML = `<span class="hint">（なし）</span>`;
+        }
+      };
+      make('S'); make('G');
+    }
+    function renderBoard(){
+      $board.innerHTML = '';
+      const ys = normalView ? [...Array(9).keys()] : [...Array(9).keys()].reverse();
+      const xs = normalView ? [...Array(9).keys()] : [...Array(9).keys()].reverse();
+
+      for(const y of ys){
+        for(const x of xs){
+          const div = document.createElement('div');
+          div.className = 'sq';
+          div.dataset.x = x;
+          div.dataset.y = y;
+
+          if(selected && selected.type==='board' && selected.x===x && selected.y===y) div.classList.add('sel');
+          const t = legalTargets.find(t => t.x===x && t.y===y);
+          if(t){
+            div.classList.add('hl');
+            if(t.capture) div.classList.add('cap');
+            if(t.promoteHint) div.classList.add('prom');
+          }
+
+          const cell = board[y][x];
+          if(cell){
+            const p = document.createElement('div');
+            p.className = 'piece' + (cell.side==='G' ? ' gote' : '');
+            p.innerHTML = `<span>${kindLabel(cell.kind)}</span>` + (cell.promoted ? `<span class="pmark">成</span>` : '');
+            div.appendChild(p);
+          }
+
+          div.addEventListener('click', ()=> onSquareClick(x,y));
+          $board.appendChild(div);
+        }
+      }
+    }
+
+    // =========================
+    // 選択と入力
+    // =========================
+    function clearSelection(){
+      selected = null;
+      legalTargets = [];
+    }
+    function onSquareClick(x,y){
+      if(gameOver || comThinking) return;
+      if(turn!==playerSide){
+        toast('COMの手番です');
+        return;
+      }
+      if(selected){
+        tryPlayerAction(x,y);
+        return;
+      }
+      selectBoard(x,y);
+    }
+    function selectBoard(x,y){
+      const c = board[y][x];
+      if(!c){ clearSelection(); renderAll(); return; }
+      if(c.side!==playerSide){
+        toast('自分の駒を選んでください');
+        return;
+      }
+      selected = {type:'board', x,y};
+      legalTargets = genLegalTargetsForUIFromBoard(x,y);
+      renderAll();
+    }
+    function selectHand(kind, side){
+      selected = {type:'hand', kind, side};
+      legalTargets = genLegalTargetsForUIFromHand(kind, side);
+      renderAll();
+    }
+
+    function tryPlayerAction(x,y){
+      if(selected.type==='board'){
+        const fx=selected.x, fy=selected.y;
+        const target = legalTargets.find(t=>t.x===x && t.y===y);
+        if(!target){
+          // 選択切替 or 解除
+          const c2 = board[y][x];
+          if(c2 && c2.side===playerSide){
+            selectBoard(x,y);
+          } else {
+            clearSelection(); renderAll();
+          }
+          return;
+        }
+        // 実際の合法手（promote/noの分岐含む）から選択
+        const moves = generateLegalMoves(turn, {board, hands}, true)
+          .filter(m => m.from && m.from.x===fx && m.from.y===fy && m.to.x===x && m.to.y===y);
+        if(moves.length===0){ clearSelection(); renderAll(); return; }
+
+        let chosen = moves[0];
+        if(moves.length===2){
+          // 成る/成らない選択
+          const kind = board[fy][fx].kind;
+          const yes = confirm(`成りますか？\n${kindLabel(kind)} → ${kindLabel(PROMOTES[kind])}`);
+          chosen = moves.find(m => m.promote===yes) || moves[0];
+        }
+        applyMove(chosen, 'player');
+      } else {
+        // drop
+        const kind = selected.kind;
+        const side = selected.side;
+        const target = legalTargets.find(t=>t.x===x && t.y===y);
+        if(!target){
+          const c2 = board[y][x];
+          if(c2 && c2.side===playerSide){
+            selectBoard(x,y);
+          } else {
+            clearSelection(); renderAll();
+          }
+          return;
+        }
+        const moves = generateLegalMoves(turn, {board, hands}, true)
+          .filter(m => m.drop && m.drop.kind===kind && m.to.x===x && m.to.y===y);
+        if(moves.length===0){ clearSelection(); renderAll(); return; }
+        applyMove(moves[0], 'player');
+      }
+    }
+
+    // UI用ハイライト（promoteHintなど）
+    function genLegalTargetsForUIFromBoard(x,y){
+      const c = board[y][x];
+      if(!c) return [];
+      const pseudo = generatePseudoMovesFrom(x,y,c,{board,hands},true);
+      const legal = [];
+      for(const pm of pseudo){
+        const mlist = pseudoToLegalMoves(pm, {board,hands});
+        for(const lm of mlist){
+          legal.push({
+            x: lm.to.x, y: lm.to.y,
+            capture: !!lm.capture,
+            promoteHint: lm.promote === true
+          });
+        }
+      }
+      // 重複除去（表示は単一でOK）
+      return dedupeTargets(legal);
+    }
+    function genLegalTargetsForUIFromHand(kind, side){
+      const res = [];
+      for(let y=0;y<9;y++){
+        for(let x=0;x<9;x++){
+          if(board[y][x]) continue;
+          if(!isDropLegal(kind, side, x, y, board, hands)) continue;
+          // 自殺手防止のため、実際に打ってチェック判定
+          const st = {board: board.map(r=>r.map(c=>c?{...c}:null)), hands: {S:{...hands.S}, G:{...hands.G}}};
+          const mv = {side, drop:{kind}, to:{x,y}};
+          const after = applyMoveToState(st, mv);
+          if(!after) continue;
+          if(isKingInCheck(side, after.board, after.hands)) continue;
+          res.push({x,y,capture:false,promoteHint:false});
+        }
+      }
+      return res;
+    }
+    function dedupeTargets(arr){
+      const m = new Map();
+      for(const t of arr){
+        const k = `${t.x},${t.y}`;
+        if(!m.has(k)) m.set(k, t);
+        else{
+          const cur = m.get(k);
+          m.set(k, {
+            x:t.x,y:t.y,
+            capture: cur.capture || t.capture,
+            promoteHint: cur.promoteHint || t.promoteHint
+          });
+        }
+      }
+      return [...m.values()];
+    }
+
+    // =========================
+    // ルール：合法手生成
+    // =========================
+
+    // move形式:
+    //  - 通常: { side, from:{x,y}, to:{x,y}, capture?:{side,kind,promoted}, promote?:boolean }
+    //  - 打ち : { side, drop:{kind}, to:{x,y} }
+    function generateLegalMoves(side, state, includePromoteChoices){
+      const {board:hB, hands:hH} = state;
+      const moves = [];
+
+      // 盤上移動
+      for(let y=0;y<9;y++){
+        for(let x=0;x<9;x++){
+          const c = hB[y][x];
+          if(!c || c.side!==side) continue;
+          const pseudo = generatePseudoMovesFrom(x,y,c,state,includePromoteChoices);
+          for(const pm of pseudo){
+            const legalList = pseudoToLegalMoves(pm, state);
+            for(const lm of legalList){
+              // 自殺手（王手放置）除外
+              const st2 = applyMoveToState({board: cloneBoard(hB), hands: cloneHands(hH)}, lm);
+              if(!st2) continue;
+              if(isKingInCheck(side, st2.board, st2.hands)) continue;
+              moves.push(lm);
+            }
+          }
+        }
+      }
+
+      // 打ち
+      for(const kind of HAND_BASE){
+        if((hH[side][kind]||0) <= 0) continue;
+        for(let y=0;y<9;y++){
+          for(let x=0;x<9;x++){
+            if(hB[y][x]) continue;
+            if(!isDropLegal(kind, side, x, y, hB, hH)) continue;
+            const mv = {side, drop:{kind}, to:{x,y}};
+            const st2 = applyMoveToState({board: cloneBoard(hB), hands: cloneHands(hH)}, mv);
+            if(!st2) continue;
+            if(isKingInCheck(side, st2.board, st2.hands)) continue;
+            moves.push(mv);
+          }
+        }
+      }
+
+      // move ordering（AI用にちょっと整える：取り/王手優先）
+      moves.sort((a,b)=>{
+        const ac = a.capture ? 1 : 0;
+        const bc = b.capture ? 1 : 0;
+        if(ac!==bc) return bc-ac;
+        const ap = a.promote ? 1 : 0;
+        const bp = b.promote ? 1 : 0;
+        return bp-ap;
+      });
+
+      return moves;
+    }
+
+    function generatePseudoMovesFrom(x,y, cell, state, includePromoteHint){
+      const {board:hB} = state;
+      const side = cell.side;
+      const dir = forwardDir(side);
+      const res = [];
+
+      const addStep = (dx,dy)=>{
+        const tx=x+dx, ty=y+dy;
+        if(!inBounds(tx,ty)) return;
+        const t = hB[ty][tx];
+        if(t && isFriend(t, side)) return;
+        res.push({from:{x,y}, to:{x:tx,y:ty}});
+      };
+
+      const addSlide = (dx,dy)=>{
+        let tx=x+dx, ty=y+dy;
+        while(inBounds(tx,ty)){
+          const t = hB[ty][tx];
+          if(!t){
+            res.push({from:{x,y}, to:{x:tx,y:ty}});
+          } else {
+            if(isEnemy(t, side)) res.push({from:{x,y}, to:{x:tx,y:ty}});
+            break;
+          }
+          tx+=dx; ty+=dy;
+        }
+      };
+
+      const k = cell.kind;
+      const gold = [
+        [0,dir], [-1,dir], [1,dir],
+        [-1,0], [1,0],
+        [0,-dir]
+      ];
+      const king = [[0,1],[0,-1],[1,0],[-1,0],[1,1],[1,-1],[-1,1],[-1,-1]];
+
+      if(k==='OU'){
+        for(const [dx,dy] of king) addStep(dx,dy);
+        return res;
+      }
+      if(k==='KI' || k==='TO' || k==='NY' || k==='NK' || k==='NG'){
+        for(const [dx,dy] of gold) addStep(dx,dy);
+        return res;
+      }
+      if(k==='GI'){
+        for(const [dx,dy] of [[0,dir],[-1,dir],[1,dir],[-1,-dir],[1,-dir]]) addStep(dx,dy);
+        return res;
+      }
+      if(k==='FU'){ addStep(0,dir); return res; }
+      if(k==='KE'){ addStep(-1,2*dir); addStep(1,2*dir); return res; }
+      if(k==='KY'){ addSlide(0,dir); return res; }
+      if(k==='KA'){ addSlide(1,1); addSlide(1,-1); addSlide(-1,1); addSlide(-1,-1); return res; }
+      if(k==='HI'){ addSlide(1,0); addSlide(-1,0); addSlide(0,1); addSlide(0,-1); return res; }
+      if(k==='UM'){
+        addSlide(1,1); addSlide(1,-1); addSlide(-1,1); addSlide(-1,-1);
+        for(const [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0]]) addStep(dx,dy);
+        return res;
+      }
+      if(k==='RY'){
+        addSlide(1,0); addSlide(-1,0); addSlide(0,1); addSlide(0,-1);
+        for(const [dx,dy] of [[1,1],[1,-1],[-1,1],[-1,-1]]) addStep(dx,dy);
+        return res;
+      }
+      return res;
+    }
+
+    // pseudo (from,to) を、promote/no も含む「合法手候補」に展開
+    function pseudoToLegalMoves(pm, state){
+      const {board:hB} = state;
+      const {from,to} = pm;
+      const c = hB[from.y][from.x];
+      if(!c) return [];
+
+      const target = hB[to.y][to.x];
+      const capture = target ? {...target} : null;
+
+      const out = [];
+      const kind = c.kind;
+
+      const canZone = canPromote(kind) && (inPromoteZone(c.side, from.y) || inPromoteZone(c.side, to.y));
+      const forced = mustPromote(kind, c.side, to.y);
+
+      if(canZone){
+        if(forced){
+          out.push({side:c.side, from, to, capture, promote:true});
+        } else {
+          // 成らない/成る
+          out.push({side:c.side, from, to, capture, promote:false});
+          out.push({side:c.side, from, to, capture, promote:true});
+        }
+      } else {
+        out.push({side:c.side, from, to, capture, promote:false});
+      }
+
+      // 成れない駒なら promoteは常にfalse
+      for(const m of out){
+        if(!canPromote(kind)) m.promote = false;
+      }
+      return out;
+    }
+
+    // 打ちルール（簡易：二歩のみ確実に禁止）
+    function isDropLegal(kind, side, x, y, b, h){
+      if(b[y][x]) return false;
+
+      // 打てない段
+      if(side==='S'){
+        if((kind==='FU'||kind==='KY') && y===0) return false;
+        if(kind==='KE' && y<=1) return false;
+      } else {
+        if((kind==='FU'||kind==='KY') && y===8) return false;
+        if(kind==='KE' && y>=7) return false;
+      }
+
+      // 二歩
+      if(kind==='FU'){
+        for(let yy=0; yy<9; yy++){
+          const c = b[yy][x];
+          if(c && c.side===side && c.kind==='FU') return false;
+        }
+      }
+      return true;
+    }
+
+    function cloneBoard(b){ return b.map(r => r.map(c => c ? {...c} : null)); }
+    function cloneHands(h){ return { S:{...h.S}, G:{...h.G} }; }
+
+    // 状態に手を適用（副作用なしで作り直す）: 不正ならnull
+    function applyMoveToState(state, mv){
+      const b = state.board;
+      const h = state.hands;
+      const side = mv.side;
+
+      if(mv.drop){
+        const k = mv.drop.kind;
+        if((h[side][k]||0) <= 0) return null;
+        if(!isDropLegal(k, side, mv.to.x, mv.to.y, b, h)) return null;
+        h[side][k] -= 1;
+        b[mv.to.y][mv.to.x] = {side, kind:k, promoted:false};
+        return {board:b, hands:h};
+      }
+
+      // normal move
+      const from = mv.from, to = mv.to;
+      const c = b[from.y][from.x];
+      if(!c || c.side!==side) return null;
+
+      const dst = b[to.y][to.x];
+      if(dst && dst.side===side) return null;
+
+      // capture -> hand
+      if(dst){
+        const base = baseKind(dst.kind);
+        h[side][base] = (h[side][base]||0) + 1;
+      }
+
+      // move
+      b[to.y][to.x] = {...c};
+      b[from.y][from.x] = null;
+
+      // promote apply
+      if(mv.promote){
+        const k0 = c.kind;
+        if(PROMOTES[k0]){
+          b[to.y][to.x].kind = PROMOTES[k0];
+          b[to.y][to.x].promoted = true;
+        }
+      } else {
+        // keep promoted flag as-is
+      }
+
+      return {board:b, hands:h};
+    }
+
+    // =========================
+    // 王手判定（簡易）
+    // =========================
+    function findKing(side, b){
+      for(let y=0;y<9;y++){
+        for(let x=0;x<9;x++){
+          const c=b[y][x];
+          if(c && c.side===side && baseKind(c.kind)==='OU') return {x,y};
+        }
+      }
+      return null;
+    }
+
+    // 「利き」判定は、疑似手生成で玉マスに届くか
+    function isKingInCheck(side, b, h){
+      const kpos = findKing(side, b);
+      if(!kpos) return false; // 玉が無い=終局扱いだが、ここではfalse
+      const enemy = other(side);
+
+      const tmpState = {board:b, hands:h};
+      for(let y=0;y<9;y++){
+        for(let x=0;x<9;x++){
+          const c = b[y][x];
+          if(!c || c.side!==enemy) continue;
+          const pseudo = generatePseudoMovesFrom(x,y,c,tmpState,false);
+          for(const pm of pseudo){
+            if(pm.to.x===kpos.x && pm.to.y===kpos.y) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    // =========================
+    // 手の適用（UI本体）
+    // =========================
+    function applyMove(mv, who){
+      if(gameOver) return;
+
+      // undo用に保存
+      history.push(cloneState());
+
+      // まず内部状態に適用（副作用ありでOK）
+      const st = applyMoveToState({board, hands}, mv);
+      if(!st){
+        history.pop();
+        toast('その手は指せません');
+        return;
+      }
+
+      // 自殺手防止（generateLegalMovesで除外済みだが保険）
+      if(isKingInCheck(mv.side, board, hands)){
+        const prev = history.pop();
+        restoreState(prev);
+        toast('その手は指せません', '自玉が危険（王手放置）');
+        return;
+      }
+
+      // 棋譜
+      const mark = mv.side==='S' ? '▲' : '△';
+      let s;
+      if(mv.drop){
+        s = `${mark}${displayCoord(mv.to.x,mv.to.y)}${kindLabel(mv.drop.kind)}打`;
+      } else {
+        const beforeKind = history[history.length-1].board[mv.from.y][mv.from.x]?.kind;
+        const afterKind = board[mv.to.y][mv.to.x]?.kind;
+        const cap = mv.capture ? 'x' : '-';
+        const promo = mv.promote ? '成' : '';
+        s = `${mark}${displayCoord(mv.to.x,mv.to.y)}${kindLabel(afterKind)}${cap}${displayCoord(mv.from.x,mv.from.y)}${promo}`;
+      }
+      kif.push(s);
+
+      // 玉取りで終了
+      if(mv.capture && baseKind(mv.capture.kind)==='OU'){
+        gameOver = true;
+        $statusText.textContent = (mv.side===playerSide ? 'あなたの勝ち！' : 'COMの勝ち！');
+        toast('対局終了', '玉を取りました');
+      }
+
+      // 手番交代
+      turn = other(turn);
+      clearSelection();
+      renderAll();
+
+      // 王手通知
+      if(!gameOver && isKingInCheck(turn, board, hands)){
+        toast('王手！', turn===playerSide ? 'あなたの玉が危険' : 'COMの玉が危険');
+      }
+
+      // COMへ
+      maybeComMove();
+    }
+
+    // =========================
+    // AI（やさしい/ふつう/ちょい強）
+    // =========================
+    function maybeComMove(){
+      if(gameOver) return;
+      if(turn!==comSide) return;
+
+      comThinking = true;
+      renderTurn();
+
+      // 少し間を置いて「思考中」感
+      setTimeout(()=>{
+        const mv = chooseComMove(level);
+        comThinking = false;
+
+        if(!mv){
+          // 合法手なし（実際は詰み/王手放置以外に起きにくい）
+          gameOver = true;
+          $statusText.textContent = '終了（COMが指せる手がありません）';
+          toast('終了', 'COMが指せる手がありません');
+          renderAll();
+          return;
+        }
+        applyMove(mv, 'com');
+      }, 220);
+    }
+
+    function chooseComMove(lv){
+      const state = {board, hands};
+      const moves = generateLegalMoves(comSide, state, true);
+      if(moves.length===0) return null;
+
+      if(lv==='easy'){
+        // 取り優先 + だいたいランダム
+        const caps = moves.filter(m=>m.capture && baseKind(m.capture.kind)!=='OU');
+        const killers = moves.filter(m=>m.capture && baseKind(m.capture.kind)==='OU');
+        if(killers.length) return killers[0];
+        if(caps.length) return caps[Math.floor(Math.random()*Math.min(caps.length, 8))];
+        return moves[Math.floor(Math.random()*Math.min(moves.length, 16))];
+      }
+
+      const depth = (lv==='normal') ? 1 : 2; // ふつう=1手読み、ちょい強=2手読み
+      const {bestMove} = negamaxRoot(state, comSide, depth);
+      return bestMove || moves[0];
+    }
+
+    // 評価（comSide目線でプラスが良い）
+    function evaluate(state){
+      const b = state.board, h = state.hands;
+      let score = 0;
+
+      // 盤上
+      for(let y=0;y<9;y++){
+        for(let x=0;x<9;x++){
+          const c = b[y][x];
+          if(!c) continue;
+          const val = V[c.kind] || 0;
+          score += (c.side===comSide ? val : -val);
+
+          // ちょい位置ボーナス：前進してる歩などを少し評価
+          if(baseKind(c.kind)==='FU'){
+            score += (c.side===comSide ? (comSide==='S' ? (8-y) : y) : -(comSide==='S' ? (8-y) : y)) * 2;
+          }
+        }
+      }
+
+      // 持ち駒
+      for(const s of ['S','G']){
+        for(const k of HAND_BASE){
+          const cnt = h[s][k]||0;
+          const val = (V[k]||0) * 0.95;
+          score += (s===comSide ? val*cnt : -val*cnt);
+        }
+      }
+
+      // 王手は少し加点/減点
+      if(isKingInCheck(playerSide, b, h)) score += 120;
+      if(isKingInCheck(comSide, b, h)) score -= 160;
+
+      return score;
+    }
+
+    // ルート：最良手を返す
+    function negamaxRoot(state, side, depth){
+      const moves = generateLegalMoves(side, state, true);
+      if(moves.length===0) return {bestScore:-Infinity, bestMove:null};
+
+      let bestScore = -Infinity;
+      let bestMove = moves[0];
+
+      let alpha = -Infinity, beta = Infinity;
+
+      for(const mv of moves){
+        const st2 = applyMoveToState({board: cloneBoard(state.board), hands: cloneHands(state.hands)}, deepCopyMove(mv));
+        if(!st2) continue;
+
+        // 直勝ち（玉取り）は即決
+        if(mv.capture && baseKind(mv.capture.kind)==='OU'){
+          return {bestScore: 999999, bestMove: mv};
+        }
+
+        const val = -negamax({board: st2.board, hands: st2.hands}, other(side), depth-1, -beta, -alpha);
+        if(val > bestScore){
+          bestScore = val;
+          bestMove = mv;
+        }
+        alpha = Math.max(alpha, val);
+        if(alpha >= beta) break;
+      }
+      return {bestScore, bestMove};
+    }
+
+    function negamax(state, side, depth, alpha, beta){
+      // 深さ0 or 終局近い
+      const b = state.board, h = state.hands;
+
+      // 玉が消えてたら大評価（玉取りで終局扱い）
+      const comK = findKing(comSide, b);
+      const plK  = findKing(playerSide, b);
+      if(!comK) return -999999; // COM玉なし
+      if(!plK)  return  999999; // プレイヤー玉なし
+
+      if(depth<=0){
+        const sc = evaluate(state);
+        return side===comSide ? sc : -sc;
+      }
+
+      const moves = generateLegalMoves(side, state, true);
+      if(moves.length===0){
+        // 合法手なし（実質的に詰み/手詰まり）を評価
+        const sc = evaluate(state);
+        return side===comSide ? sc - 500 : -sc - 500;
+      }
+
+      // move ordering: capture/promote first (既にsort済み)
+      let best = -Infinity;
+
+      for(const mv of moves){
+        const st2 = applyMoveToState({board: cloneBoard(b), hands: cloneHands(h)}, deepCopyMove(mv));
+        if(!st2) continue;
+
+        // 玉取りは最強
+        if(mv.capture && baseKind(mv.capture.kind)==='OU'){
+          return 999999;
+        }
+
+        const val = -negamax({board: st2.board, hands: st2.hands}, other(side), depth-1, -beta, -alpha);
+        best = Math.max(best, val);
+        alpha = Math.max(alpha, val);
+        if(alpha >= beta) break;
+      }
+      return best;
+    }
+
+    function deepCopyMove(m){
+      // moveオブジェクトは浅いコピーで十分だけど、安全に
+      const mv = {side: m.side, to:{...m.to}};
+      if(m.from) mv.from = {...m.from};
+      if(m.capture) mv.capture = {...m.capture};
+      if(typeof m.promote === 'boolean') mv.promote = m.promote;
+      if(m.drop) mv.drop = {...m.drop};
+      return mv;
+    }
+
+    // =========================
+    // ボタン/設定
+    // =========================
+    btnUndo.addEventListener('click', ()=>{
+      if(comThinking) return;
+      if(history.length===0) return;
+
+      // 「オセロと同じ」感：基本は "1手戻す" だが、COM対戦なので
+      // 可能なら「自分の手+COMの手」をまとめて戻す（直近がCOMの手の場合）
+      const last = cloneState();
+      const prev = history.pop();
+      restoreState(prev);
+
+      // 直前がCOMの手だったなら、もう1回戻すと「自分の番」に戻りやすい
+      // ただし、ユーザーが後手で今COM先に動いた等、状況により1回で十分な場合もあるので、
+      // 現在がCOM手番なら、もう1回戻す。
+      if(!gameOver && history.length>0 && turn===comSide){
+        const prev2 = history.pop();
+        restoreState(prev2);
+      }
+
+      toast('戻しました');
+    });
+
+    btnReset.addEventListener('click', ()=>{
+      if(!confirm('新規対局にします。よろしいですか？')) return;
+      resetGame();
+    });
+
+    btnFlip.addEventListener('click', ()=>{
+      normalView = !normalView;
+      clearSelection();
+      renderAll();
+      toast('盤の向きを反転しました');
+    });
+
+    selLevel.addEventListener('change', ()=>{
+      level = selLevel.value;
+      toast('難易度変更', levelText(level));
+    });
+
+    selSide.addEventListener('change', ()=>{
+      toast('手番設定を変更しました', '新規対局で反映されます');
+    });
+
+    // =========================
+    // 起動
+    // =========================
+    resetGame();
+  </script>
+</body>
+</html>
