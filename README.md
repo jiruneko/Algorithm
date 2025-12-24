@@ -1,1 +1,1 @@
-# Algorithm
+# reverse_shogi
